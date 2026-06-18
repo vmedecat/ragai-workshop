@@ -1,0 +1,31 @@
+[project]
+name = "pyrag"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "bnktop",email = "hydeaintsick@github.com"}
+]
+readme = "README.md"
+requires-python = "^3.11"
+dependencies = [
+    "fastapi (>=0.137.2,<0.138.0)",
+    "uvicorn[standard] (>=0.49.0,<0.50.0)",
+    "psycopg[binary] (>=3.3.4,<4.0.0)",
+    "pgvector (>=0.4.2,<0.5.0)",
+    "requests (>=2.34.2,<3.0.0)"
+]
+
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "poethepoet (>=0.46.0,<0.47.0)"
+]
+
+[tool.poe.tasks]
+serve   = "uvicorn app.main:app --reload"
+schema  = "python -m app.schema"
+index   = "python index_repo.py"

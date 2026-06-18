@@ -434,19 +434,54 @@ poetry run python index_repo.py /chemin/vers/mon-repo --name mon-repo
 
 **But :** étant donnée une question, trouver les morceaux les plus proches grâce à pgvector. La similarité est calculée **directement par PostgreSQL** avec l'opérateur `<=>` (distance cosinus).
 
+### 5.1 — Les modèles de données (Pydantic)
+
+On centralise dans `app/models.py` les **modèles Pydantic** qui décrivent les données échangées : un morceau retrouvé (`Chunk`), le corps de la requête (`AskRequest`) et la réponse de l'API (`AskResponse`). Pydantic **valide** et **type** automatiquement ces données, et FastAPI s'en sert pour la doc interactive et la sérialisation JSON.
+
+```python
+# app/models.py
+from pydantic import BaseModel        # base des modèles validés/typés par Pydantic
+
+
+class Chunk(BaseModel):
+    """Un morceau de fichier retrouvé par la recherche vectorielle."""
+    path: str                         # chemin du fichier d'origine
+    content: str                      # le texte du morceau
+
+
+class AskRequest(BaseModel):
+    """Schéma du corps de la requête. FastAPI valide automatiquement les champs."""
+    repo: str                         # nom du dépôt indexé
+    question: str                     # la question de l'utilisateur
+    top_k: int = 5                    # nombre de morceaux de contexte (valeur par défaut)
+
+
+class AskResponse(BaseModel):
+    """Schéma de la réponse renvoyée par l'API."""
+    answer: str                       # le texte rédigé par le LLM
+    sources: list[str]                # chemins des fichiers utilisés (sans doublon)
+```
+
+### 5.2 — La recherche vectorielle
+
 ```python
 # app/search.py
+from pgvector import Vector            # type Python <-> type `vector` de pgvector
+
 from app.db import get_connection
+from app.models import Chunk
 from app.ollama_client import embed
 
 
-def search(repo_name: str, question: str, top_k: int = 5) -> list[dict]:
+def search(repo_name: str, question: str, top_k: int = 5) -> list[Chunk]:
     """
     Renvoie les `top_k` morceaux les plus proches de la question, sous forme
-    de dictionnaires {path, content}.
+    de modèles Pydantic `Chunk` (champs `path` et `content`).
     """
     # 1) Transformer la question en vecteur (même modèle que pour l'indexation).
-    q_vector = embed(question)
+    #    On l'enveloppe dans `Vector` pour que PostgreSQL le reçoive bien comme
+    #    un `vector` (et non un tableau de réels), afin que l'opérateur `<=>` fonctionne.
+    q_vector = Vector(embed(question))
 
     with get_connection() as conn:
         # 2) Demander à PostgreSQL les morceaux les plus proches.
@@ -464,8 +499,8 @@ def search(repo_name: str, question: str, top_k: int = 5) -> list[dict]:
             (repo_name, q_vector, top_k),
         ).fetchall()
 
-    # 3) Mettre en forme le résultat.
-    return [{"path": path, "content": content} for path, content in rows]
+    # 3) Mettre en forme le résultat sous forme de modèles Pydantic.
+    return [Chunk(path=path, content=content) for path, content in rows]
 ```
 
 > 🔎 **Note pédagogique :** ici c'est **PostgreSQL** qui fait tout le travail de recherche, exactement comme le projet d'origine. Sur de gros volumes, on ajouterait un **index** vectoriel (`ivfflat` ou `hnsw`) pour accélérer encore la requête.
@@ -473,7 +508,7 @@ def search(repo_name: str, question: str, top_k: int = 5) -> list[dict]:
 Tester rapidement la recherche :
 
 ```bash
-poetry run python -c "from app.search import search; [print(c['path']) for c in search('mon-repo', 'À quoi sert ce projet ?')]"
+poetry run python -c "from app.search import search; [print(c.path) for c in search('mon-repo', 'À quoi sert ce projet ?')]"
 ```
 
 > ✅ **Point de contrôle :** la commande affiche quelques chemins de fichiers pertinents de votre dépôt.
@@ -486,11 +521,13 @@ poetry run python -c "from app.search import search; [print(c['path']) for c in 
 
 ### 6.1 — L'application FastAPI
 
+Les modèles `AskRequest` et `AskResponse` viennent de `app/models.py` (étape 5.1). On les déclare dans le décorateur via `response_model=AskResponse` : FastAPI **valide** la sortie et la documente automatiquement.
+
 ```python
 # app/main.py
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel        # pour valider/typer le corps des requêtes
 
+from app.models import AskRequest, AskResponse
 from app.search import search
 from app.ollama_client import chat
 
@@ -505,15 +542,8 @@ SYSTEM_PROMPT = (
 app = FastAPI(title="Atelier RAG")
 
 
-class AskRequest(BaseModel):
-    """Schéma du corps de la requête. FastAPI valide automatiquement les champs."""
-    repo: str                         # nom du dépôt indexé
-    question: str                     # la question de l'utilisateur
-    top_k: int = 5                    # nombre de morceaux de contexte (valeur par défaut)
-
-
-@app.post("/ask")
-def ask(req: AskRequest):
+@app.post("/ask", response_model=AskResponse)
+def ask(req: AskRequest) -> AskResponse:
     # 1) Récupérer les morceaux les plus proches de la question.
     chunks = search(req.repo, req.question, req.top_k)
     if not chunks:
@@ -521,7 +551,7 @@ def ask(req: AskRequest):
         raise HTTPException(status_code=404, detail=f"Aucun contexte pour « {req.repo} ».")
 
     # 2) Construire le bloc de contexte injecté dans le prompt.
-    contexte = "\n\n---\n\n".join(f"### {c['path']}\n{c['content']}" for c in chunks)
+    contexte = "\n\n---\n\n".join(f"### {c.path}\n{c.content}" for c in chunks)
 
     # 3) Préparer les messages : règles + contexte, puis la question.
     messages = [
@@ -529,12 +559,12 @@ def ask(req: AskRequest):
         {"role": "user", "content": req.question},
     ]
 
-    # 4) Demander la réponse au LLM et la renvoyer en JSON.
+    # 4) Demander la réponse au LLM et la renvoyer (FastAPI sérialise le modèle Pydantic).
     answer = chat(messages)
-    return {
-        "answer": answer,
-        "sources": sorted({c["path"] for c in chunks}),   # chemins utilisés, sans doublon
-    }
+    return AskResponse(
+        answer=answer,
+        sources=sorted({c.path for c in chunks}),   # chemins utilisés, sans doublon
+    )
 ```
 
 ### 6.2 — Démarrer et tester
