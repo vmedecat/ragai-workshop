@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # Base PostgreSQL + pgvector pour exécuter aussi les tests d'intégration.
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: atelier_rag
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d atelier_rag"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      # Tests 100 % hors-ligne : doublure déterministe, aucun Ollama requis.
+      RAG_BACKEND: fake
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/atelier_rag
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt pytest httpx
+
+      # L'image pgvector fournit l'extension mais ne l'active pas dans la base :
+      # sans ce CREATE EXTENSION, register_vector() échoue avant que le schéma
+      # (qui contient lui-même CREATE EXTENSION) ne puisse s'exécuter.
+      - name: Activer l'extension pgvector
+        run: psql "$DATABASE_URL" -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+
+      - name: Lancer les tests
+        run: pytest -q

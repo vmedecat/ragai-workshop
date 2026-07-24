@@ -1,0 +1,28 @@
+[tool.poetry]
+name = "atelier-rag"
+version = "0.1.0"
+description = "API FastAPI de questions/réponses sur un dépôt local (RAG + Ollama + pgvector)"
+authors = ["Sid Ali Bentifraouine"]
+readme = "README.md"
+# Application (et non bibliothèque) : pas d'étape de packaging.
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.11"
+fastapi = "*"
+uvicorn = { extras = ["standard"], version = "*" }
+psycopg = { extras = ["binary"], version = "*" }
+pgvector = "*"
+requests = "*"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "*"
+httpx = "*"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

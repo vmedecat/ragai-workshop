@@ -1,0 +1,13 @@
+{
+  "name": "atelier-rag-demo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Démo Playwright (vidéo) de l'interface web de l'Atelier RAG",
+  "scripts": {
+    "test": "playwright test --project=user-stories",
+    "demo": "E2E_HUMAN=1 playwright test --project=user-stories"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.0"
+  }
+}
