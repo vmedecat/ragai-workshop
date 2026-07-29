@@ -96,7 +96,7 @@ La CI (`.github/workflows/ci.yml`) lance la même suite sur Ubuntu avec un servi
 
 ## 5. Démo filmée
 
-`demo/` contient une démo narrée de l'interface web, pilotée par Playwright, qui pose deux questions et montre les réponses se rédiger en direct avec leurs sources. Les exports sont déjà commités : `demo/media/atelier-rag-demo.mp4` et `demo/media/atelier-rag-demo.gif`.
+`demo/` contient une démo narrée de l'interface web, pilotée par Playwright, qui pose deux questions et montre les réponses se rédiger en direct avec leurs sources. Les exports (`demo/media/atelier-rag-demo.mp4` et `.gif`) sont générés localement par la commande ci-dessous : ils ne sont pas commités, pour ne pas alourdir l'historique du dépôt.
 
 Pour ré-enregistrer (Node 20+ et ffmpeg requis) :
 
