@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Env / secrets
+.env
+
+# Poetry (le lock peut être committé ; ignoré ici pour l'atelier)
+poetry.lock
+
+# Node / Playwright (dossier demo/)
+node_modules/
+demo/node_modules/
+demo/test-results/
+demo/playwright-report/
+demo/.playwright/
+
+# Artefacts vidéo (générés localement par demo/record.sh, jamais committés :
+# on ne pousse pas de binaires lourds dans l'historique git)
+*.webm
+demo/raw/
+demo/media/
+
+# OS
+.DS_Store

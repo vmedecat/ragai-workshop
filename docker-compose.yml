@@ -1,0 +1,42 @@
+# Pile complète en une commande : `docker compose up --build`
+# Par défaut l'API démarre en mode démo (RAG_BACKEND=fake) — aucune dépendance
+# à Ollama, idéal pour tester l'interface et enregistrer la démo.
+# Pour brancher Ollama (sur la machine hôte) :  RAG_BACKEND=ollama docker compose up
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: atelier_rag
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d atelier_rag"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Active pgvector à la création du cluster (indispensable au premier boot).
+      - ./docker/initdb.sql:/docker-entrypoint-initdb.d/01-vector.sql:ro
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/atelier_rag
+      RAG_BACKEND: ${RAG_BACKEND:-fake}
+      # En mode Ollama, l'API parle au serveur Ollama de l'hôte :
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      INDEX_PATH: /app
+      REPO_NAME: ragai-workshop
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pgdata:
